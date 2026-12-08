@@ -56,7 +56,7 @@ h1{font-size:clamp(24px,4vw,34px);font-weight:900;letter-spacing:-.5px;line-heig
 .jobs{display:flex;flex-direction:column;gap:8px}
 .job{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:9px 10px}
 .job .r1{display:flex;align-items:center;gap:7px;margin-bottom:3px}
-.job .h{font-size:12.5px;font-weight:800;color:var(--txt);white-space:nowrap}
+.job .h{flex:none;font-size:12.5px;font-weight:800;color:var(--txt);white-space:nowrap}
 .job .dot{width:8px;height:8px;border-radius:50%;flex:none}
 .dot.conf{background:var(--green)}.dot.pend{background:var(--amber)}.dot.done{background:var(--blue)}.dot.canc{background:var(--red)}
 .job .veh{font-size:12px;color:var(--txt);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -70,6 +70,24 @@ h1{font-size:clamp(24px,4vw,34px);font-weight:900;letter-spacing:-.5px;line-heig
 .err,.loading{padding:30px;text-align:center;color:var(--muted);border:1px dashed var(--line2);border-radius:14px;margin:18px 0}
 .err{color:var(--red);border-color:rgba(224,64,64,.4)}
 .foot{margin:30px 0 40px;padding-top:18px;border-top:1px solid var(--line);color:var(--muted);font-size:12px}
+.col.past{opacity:.55}
+.past-msg{margin:auto 0;text-align:center;color:var(--muted);font-weight:600;font-size:12.5px;padding:14px 0}
+.canc-msg{margin-top:8px;text-align:center;color:var(--muted);font-size:11px}
+.stale{background:rgba(240,165,0,.08);border:1px solid rgba(240,165,0,.35);color:var(--amber);border-radius:12px;padding:10px 14px;font-size:12.5px;margin:10px 0}
+
+.wa{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px;margin:0 0 30px}
+.wa h2{font-size:18px;font-weight:900;margin-bottom:2px}
+.wa .sub{color:var(--muted);font-size:12.5px;margin-bottom:14px}
+.wa .opts{display:flex;flex-wrap:wrap;gap:8px 18px;margin-bottom:12px;font-size:13px}
+.wa .opts label{display:flex;align-items:center;gap:7px;cursor:pointer}
+.wa .opts input{accent-color:var(--accent);width:16px;height:16px}
+.wa textarea{width:100%;min-height:260px;background:#0a0a0a;border:1px solid var(--line2);border-radius:12px;color:var(--txt);font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;padding:12px;resize:vertical}
+.wa textarea:focus{outline:none;border-color:var(--accent)}
+.wa .acts{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px;align-items:center}
+.btn.wa-go{background:#1fa855;border-color:#1fa855;color:#fff}
+.btn.wa-go:hover{background:#25c264;border-color:#25c264}
+.wa .chg{font-size:12px;color:var(--muted)}
+.wa .chg b{color:var(--accent2)}
 @media(max-width:540px){.nav .range{width:100%;order:-1;margin-bottom:4px}}
 </style>
 </head>
@@ -100,6 +118,23 @@ h1{font-size:clamp(24px,4vw,34px);font-weight:900;letter-spacing:-.5px;line-heig
   <div id="board" class="week"><div class="loading">Cargando la agenda…</div></div>
   <div id="wknd"></div>
   <div class="upd" id="upd"></div>
+
+  <section class="wa" id="wa" aria-labelledby="wa-h">
+    <h2 id="wa-h">💬 Mensaje de la semana</h2>
+    <div class="sub">Resumen listo para mandar al equipo por WhatsApp. Marca lo <b>nuevo</b> y lo <b>cancelado</b> desde la última vez que lo mandaste. Puedes editar el texto antes de enviarlo.</div>
+    <div class="opts">
+      <label><input type="checkbox" id="wa-fromtoday" checked> Solo de hoy en adelante</label>
+      <label><input type="checkbox" id="wa-canc" checked> Incluir canceladas</label>
+      <label><input type="checkbox" id="wa-free" checked> Mostrar días libres</label>
+    </div>
+    <textarea id="wa-text" spellcheck="false" aria-label="Texto del mensaje"></textarea>
+    <div class="acts">
+      <button class="btn wa-go" id="wa-send">Abrir en WhatsApp</button>
+      <button class="btn" id="wa-copy">📋 Copiar</button>
+      <button class="btn ghost" id="wa-regen">↺ Regenerar texto</button>
+      <span class="chg" id="wa-chg"></span>
+    </div>
+  </section>
 
   <div class="foot">VAM Garage · Pachuca · Vista de semana (L–S) desde la agenda en vivo · Sin teléfonos de clientes · Se refresca solo cada 5 min</div>
 </main>
@@ -142,83 +177,191 @@ function fmtHour(mins){if(mins==null)return '—';let h=Math.floor(mins/60),mi=M
 function keyOf(dt){return dt.getDate()+'/'+(dt.getMonth()+1)+'/'+dt.getFullYear();}
 function stCls(est){est=(est||'').toLowerCase();if(/cancel/.test(est))return['canc','Cancelada'];if(/complet|entregad/.test(est))return['done','Completada'];if(/confirm/.test(est))return['conf','Confirmada'];return['pend','Pendiente'];}
 
-let offset=0, cache=null;
+let offset=0, cache=null, lastOk=null, waDirty=false;
 const MES=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
 const DIAS=['Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'];
+const DCORTO=['Lun','Mar','Mié','Jue','Vie','Sáb'];
+const $=id=>document.getElementById(id);
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function isCanc(r){return /cancel/.test((r[8]||'').toLowerCase());}
+function vehOf(r){return [r[4],r[5],r[6]].map(x=>(x||'').trim()).filter(Boolean).join(' ')||'Vehículo por confirmar';}
+function todayStart(){const n=new Date();n.setHours(0,0,0,0);return n;}
+function mondayOf(off){const n=todayStart();const g=(n.getDay()+6)%7;n.setDate(n.getDate()-g+off*7);return n;}
 
-function mondayOf(off){const n=new Date();n.setHours(0,0,0,0);const g=(n.getDay()+6)%7;n.setDate(n.getDate()-g+off*7);return n;}
+/* Agrupa la agenda por día (d/m/aaaa) */
+function groupByDay(){const byKey={};
+  (cache||[]).forEach((r,i)=>{if(i===0)return;const f=parseDate(r[0]);if(!f)return;const k=f.d+'/'+f.mo+'/'+f.y;(byKey[k]=byKey[k]||[]).push(r);});
+  for(const k in byKey)byKey[k].sort((a,b)=>(parseHour(a[1])??9999)-(parseHour(b[1])??9999));
+  return byKey;}
+function weekDays(){const mon=mondayOf(offset);return [...Array(6)].map((_,i)=>{const d=new Date(mon);d.setDate(mon.getDate()+i);return d;});}
 
 function render(){
-  const mon=mondayOf(offset);
-  const days=[...Array(6)].map((_,i)=>{const d=new Date(mon);d.setDate(mon.getDate()+i);return d;});
-  const sab=days[5];
-  document.getElementById('range').textContent=`${mon.getDate()} ${MES[mon.getMonth()]} — ${sab.getDate()} ${MES[sab.getMonth()]} ${sab.getFullYear()}`;
-  const board=document.getElementById('board');
-  if(!cache){board.innerHTML='<div class="loading">Cargando la agenda…</div>';return;}
+  const days=weekDays(), mon=days[0], sab=days[5];
+  $('range').textContent=`${mon.getDate()} ${MES[mon.getMonth()]} — ${sab.getDate()} ${MES[sab.getMonth()]} ${sab.getFullYear()}`;
+  const board=$('board');
+  if(!cache){if(!board.querySelector('.err'))board.innerHTML='<div class="loading">Cargando la agenda…</div>';$('summary').innerHTML='';renderWA();return;}
 
-  // agrupar por día
-  const byKey={};
-  cache.forEach((r,i)=>{if(i===0)return;const f=parseDate(r[0]);if(!f)return;const k=f.d+'/'+f.mo+'/'+f.y;(byKey[k]=byKey[k]||[]).push(r);});
-  const tk=keyOf(new Date());
-  let totCitas=0, diasBusy=0;
+  const byKey=groupByDay();
+  const t0=todayStart(), tk=keyOf(t0);
+  let totCitas=0, diasBusy=0, libres=0, restantes=0;
   let html='';
   days.forEach((d,i)=>{
     const k=keyOf(d);
-    const rows=(byKey[k]||[]).slice().sort((a,b)=>(parseHour(a[1])??9999)-(parseHour(b[1])??9999));
-    const active=rows.filter(r=>!/cancel/.test((r[8]||'').toLowerCase()));
+    const rows=byKey[k]||[];
+    const active=rows.filter(r=>!isCanc(r));
+    const isToday=k===tk, isPast=d<t0;
     totCitas+=active.length; if(active.length)diasBusy++;
-    const isToday=k===tk;
-    const free=active.length===0;
-    let inner;
-    if(!rows.length){
-      inner=`<div class="free-msg">✓ Disponible<small>Sin citas este día</small></div>`;
-    }else{
+    if(!isPast){restantes++; if(!active.length)libres++;}
+    const free=!active.length && !isPast;
+    let inner='';
+    if(rows.length){
       inner='<div class="jobs">'+rows.map(r=>{
-        const [cls]=stCls(r[8]);
-        const veh=[r[4],r[5],r[6]].filter(x=>(x||'').trim()).join(' ')||'Vehículo por confirmar';
+        const [cls,lbl]=stCls(r[8]);
         const canc=cls==='canc';
-        return `<div class="job${canc?' canc':''}">
-          <div class="r1"><span class="dot ${cls}"></span><span class="h">${fmtHour(parseHour(r[1]))}</span><span class="veh">${veh}</span></div>
-          <div class="svc">${epicOf(r[7])}</div>
+        return `<div class="job${canc?' canc':''}" title="${esc(lbl)}">
+          <div class="r1"><span class="dot ${cls}"></span><span class="h">${esc(fmtHour(parseHour(r[1])))}</span><span class="veh">${esc(vehOf(r))}</span></div>
+          <div class="svc">${esc(epicOf(r[7]))}</div>
         </div>`;
       }).join('')+'</div>';
     }
-    html+=`<div class="col${isToday?' today':''}${free?' free':''}">
+    if(!active.length){
+      if(isPast) inner+= rows.length?'':`<div class="past-msg">Ya pasó</div>`;
+      else if(rows.length) inner+=`<div class="canc-msg">Solo canceladas · día disponible</div>`;
+      else inner=`<div class="free-msg">✓ Disponible<small>Sin citas este día</small></div>`;
+    }
+    html+=`<div class="col${isToday?' today':''}${free?' free':''}${isPast&&!isToday?' past':''}">
       <div class="chd${isToday?' todaytag':''}">
         <div><div class="dname">${DIAS[i]}${isToday?' · hoy':''}</div><div class="ddate">${d.getDate()} ${MES[d.getMonth()]}</div></div>
-        <span class="cnt${active.length?' has':''}">${active.length||0}</span>
+        <span class="cnt${active.length?' has':''}">${active.length}</span>
       </div>${inner}</div>`;
   });
   board.innerHTML=html;
 
-  // resumen
-  const libres=6-diasBusy;
-  document.getElementById('summary').innerHTML=
+  // resumen: los días disponibles solo cuentan de hoy en adelante
+  const libLbl= restantes===6?'Días disponibles':(restantes===0?'Semana pasada':`Disponibles (de ${restantes} restantes)`);
+  $('summary').innerHTML=
     `<div class="sm busy"><b>${totCitas}</b><span>Citas L–S</span></div>`+
     `<div class="sm"><b>${diasBusy}</b><span>Días con citas</span></div>`+
-    `<div class="sm free"><b>${libres}</b><span>Días disponibles</span></div>`;
+    `<div class="sm free"><b>${restantes?libres:'—'}</b><span>${libLbl}</span></div>`;
 
   // domingo (para no ocultar citas)
   const sun=new Date(mon);sun.setDate(mon.getDate()+6);
-  const wk=(byKey[keyOf(sun)]||[]).filter(r=>!/cancel/.test((r[8]||'').toLowerCase()));
-  document.getElementById('wknd').innerHTML= wk.length?
+  const wk=(byKey[keyOf(sun)]||[]).filter(r=>!isCanc(r));
+  $('wknd').innerHTML= wk.length?
     `<div class="wknd">📌 Además esta semana hay <b>${wk.length} cita${wk.length===1?'':'s'}</b> el domingo ${sun.getDate()}. Ábrelas en la <a href="../#sheets" style="color:var(--accent2)">Hoja de Citas</a>.</div>`:'';
+  renderWA();
 }
 
+/* ---------- Mensaje de WhatsApp ---------- */
+function weekId(){return 'vamSemanaEnviado:'+keyOf(weekDays()[0]);}
+function citaId(r){return [(r[0]||'').trim(),(r[1]||'').trim().toLowerCase(),vehOf(r).toLowerCase(),(r[7]||'').trim().toLowerCase()].join('|');}
+function loadSnap(){try{return JSON.parse(localStorage.getItem(weekId())||'null');}catch(e){return null;}}
+function weekRows(){const byKey=groupByDay();const out=[];weekDays().forEach((d,i)=>(byKey[keyOf(d)]||[]).forEach(r=>out.push({r,i,d})));return out;}
+
+function buildWA(){
+  const days=weekDays(), mon=days[0], sab=days[5];
+  const t0=todayStart();
+  const fromToday=$('wa-fromtoday').checked && offset===0;
+  const withCanc=$('wa-canc').checked, withFree=$('wa-free').checked;
+  const snap=loadSnap(); const prev=snap?snap.items:null;
+  const byKey=groupByDay();
+  const now=new Date();
+  const L=[];
+  L.push(`🗓️ *VAM Garage · Agenda de la semana*`);
+  L.push(`${DCORTO[0]} ${mon.getDate()} ${MES[mon.getMonth()]} – ${DCORTO[5]} ${sab.getDate()} ${MES[sab.getMonth()]}`);
+  L.push(`_${snap?'Actualización':'Aviso'} del ${now.toLocaleDateString('es-MX',{weekday:'short',day:'numeric',month:'short'})}, ${fmtHour(now.getHours()*60+now.getMinutes())}_`);
+  let nNew=0,nCanc=0,tot=0;
+  const seen=new Set();
+  days.forEach((d,i)=>{
+    const rows=byKey[keyOf(d)]||[];
+    rows.forEach(r=>seen.add(citaId(r)));
+    if(fromToday && d<t0)return;
+    const active=rows.filter(r=>!isCanc(r));
+    const show=rows.filter(r=>withCanc||!isCanc(r));
+    tot+=active.length;
+    if(!active.length && !show.length){ if(withFree)L.push('',`*${DIAS[i].toUpperCase()} ${d.getDate()}* — libre ✅`); return; }
+    L.push('',`*${DIAS[i].toUpperCase()} ${d.getDate()}*`);
+    show.forEach(r=>{
+      const id=citaId(r), canc=isCanc(r);
+      const [cls]=stCls(r[8]);
+      const base=`${fmtHour(parseHour(r[1]))} · ${vehOf(r)} · ${epicOf(r[7])}`;
+      if(canc){
+        const justNow=prev && prev[id]===true;
+        if(justNow)nCanc++;
+        L.push(`❌ ~${base}~ — CANCELADA${justNow?' (nuevo)':''}`);
+      }else{
+        const isNew=prev && !(id in prev);
+        if(isNew)nNew++;
+        L.push(`• ${base}${cls==='pend'?' _(por confirmar)_':''}${cls==='done'?' ✔️':''}${isNew?' 🆕':''}`);
+      }
+    });
+    if(!active.length && withFree)L.push(`_(día libre)_`);
+  });
+  // citas que estaban en el último envío y ya no aparecen (borradas o movidas de fecha/hora)
+  const gone=prev?Object.keys(prev).filter(id=>prev[id]===true && !seen.has(id)):[];
+  if(gone.length){
+    L.push('',`*Ya no están en la agenda (canceladas o movidas):*`);
+    gone.forEach(id=>{const lb=snap.labels&&snap.labels[id];if(lb){L.push(`❌ ${lb}`);return;}const [f,h,v]=id.split('|');const p=parseDate(f);L.push(`❌ ${p?p.d+' '+MES[p.mo-1]:f} · ${fmtHour(parseHour(h))} · ${v}`);});
+  }
+  L.push('',`*Total: ${tot} cita${tot===1?'':'s'}*${fromToday&&offset===0?' de hoy en adelante':' en la semana'}`);
+  if(prev){
+    const parts=[];if(nNew)parts.push(`🆕 ${nNew} nueva${nNew===1?'':'s'}`);if(nCanc+gone.length)parts.push(`❌ ${nCanc+gone.length} cancelada${nCanc+gone.length===1?'':'s'}/movida${nCanc+gone.length===1?'':'s'}`);
+    L.push(parts.length?`Cambios desde el último aviso: ${parts.join(' · ')}`:`Sin cambios desde el último aviso.`);
+  }
+  return {text:L.join('\n'),snap,nNew,nCanc:nCanc+gone.length};
+}
+function renderWA(){
+  if(!cache){$('wa-text').value='';$('wa-chg').textContent='Esperando la agenda…';return;}
+  const {text,snap,nNew,nCanc}=buildWA();
+  if(!waDirty)$('wa-text').value=text;
+  const when=snap?new Date(snap.at).toLocaleString('es-MX',{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):null;
+  $('wa-chg').innerHTML= snap?`Último envío de esta semana: ${esc(when)} · <b>${nNew} nueva${nNew===1?'':'s'}</b>, <b>${nCanc} cancelada${nCanc===1?'':'s'}</b> desde entonces`:'Aún no has mandado el aviso de esta semana.';
+}
+function saveSnap(){
+  const items={},labels={};weekRows().forEach(({r,i,d})=>{const id=citaId(r);items[id]=!isCanc(r);labels[id]=`${DCORTO[i]} ${d.getDate()} · ${fmtHour(parseHour(r[1]))} · ${vehOf(r)} · ${epicOf(r[7])}`;});
+  try{localStorage.setItem(weekId(),JSON.stringify({at:Date.now(),items,labels}));}catch(e){}
+}
+$('wa-text').addEventListener('input',()=>{waDirty=true;});
+['wa-fromtoday','wa-canc','wa-free'].forEach(id=>$(id).addEventListener('change',()=>{waDirty=false;renderWA();}));
+$('wa-regen').onclick=()=>{waDirty=false;renderWA();};
+$('wa-send').onclick=()=>{
+  if(!cache)return;
+  const t=$('wa-text').value;
+  window.open('https://wa.me/?text='+encodeURIComponent(t),'_blank','noopener');
+  saveSnap();waDirty=false;renderWA();
+};
+$('wa-copy').onclick=async()=>{
+  if(!cache)return;
+  const t=$('wa-text').value;
+  try{await navigator.clipboard.writeText(t);}catch(e){$('wa-text').select();document.execCommand('copy');}
+  const b=$('wa-copy');b.textContent='✓ Copiado';setTimeout(()=>b.textContent='📋 Copiar',1800);
+  saveSnap();waDirty=false;renderWA();
+};
+
+/* ---------- Carga con validación ---------- */
 async function load(){
   try{
     const res=await fetch(CSV+(CSV.includes('?')?'&':'?')+'t='+Date.now());
-    cache=parseCSV(await res.text());
+    if(!res.ok)throw new Error('La agenda respondió '+res.status);
+    const rows=parseCSV(await res.text());
+    // Si no llega la tabla de citas (enlace roto, error de Google), NO mostrar la semana como "libre"
+    if(!rows.length || (rows[0][0]||'').trim().toLowerCase()!=='fecha')throw new Error('La agenda no regresó la tabla de citas (¿se rompió el enlace del proxy?)');
+    cache=rows; lastOk=new Date();
     render();
-    document.getElementById('upd').textContent='Actualizado: '+new Date().toLocaleTimeString('es-MX',{hour:'2-digit',minute:'2-digit'})+' · se refresca solo cada 5 min';
+    $('upd').textContent='Actualizado: '+lastOk.toLocaleTimeString('es-MX',{hour:'2-digit',minute:'2-digit'})+' · se refresca solo cada 5 min';
   }catch(e){
-    document.getElementById('board').innerHTML=`<div class="err">No pude leer la agenda. Revisa el internet y toca ↻ Actualizar.<br><small>${e}</small></div>`;
+    if(cache){
+      $('upd').innerHTML=`<div class="stale">⚠️ No pude actualizar la agenda. Lo que ves es de las ${esc(lastOk.toLocaleTimeString('es-MX',{hour:'2-digit',minute:'2-digit'}))}. Toca ↻ Actualizar.<br><small>${esc(e.message||e)}</small></div>`;
+    }else{
+      $('board').innerHTML=`<div class="err">⚠️ No pude leer la agenda — <b>no asumas que hay días libres</b>. Revisa el internet y toca ↻ Actualizar.<br><small>${esc(e.message||e)}</small></div>`;
+      $('summary').innerHTML='';renderWA();
+    }
   }
 }
-document.getElementById('prev').onclick=()=>{offset--;render();};
-document.getElementById('next').onclick=()=>{offset++;render();};
-document.getElementById('today').onclick=()=>{offset=0;render();};
-document.getElementById('reload').onclick=load;
+$('prev').onclick=()=>{offset--;waDirty=false;render();};
+$('next').onclick=()=>{offset++;waDirty=false;render();};
+$('today').onclick=()=>{offset=0;waDirty=false;render();};
+$('reload').onclick=load;
 render(); load(); setInterval(load,5*60*1000);
 </script>
 <!-- Botón flotante: volver al Centro de Control -->
