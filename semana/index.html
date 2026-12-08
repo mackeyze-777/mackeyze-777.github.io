@@ -75,7 +75,7 @@ h1{font-size:clamp(24px,4vw,34px);font-weight:900;letter-spacing:-.5px;line-heig
 .canc-msg{margin-top:8px;text-align:center;color:var(--muted);font-size:11px}
 .stale{background:rgba(240,165,0,.08);border:1px solid rgba(240,165,0,.35);color:var(--amber);border-radius:12px;padding:10px 14px;font-size:12.5px;margin:10px 0}
 
-.wa{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px;margin:0 0 30px}
+.wa{scroll-margin-top:72px;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px;margin:0 0 30px}
 .wa h2{font-size:18px;font-weight:900;margin-bottom:2px}
 .wa .sub{color:var(--muted);font-size:12.5px;margin-bottom:14px}
 .wa .opts{display:flex;flex-wrap:wrap;gap:8px 18px;margin-bottom:12px;font-size:13px}
@@ -348,6 +348,7 @@ async function load(){
     if(!rows.length || (rows[0][0]||'').trim().toLowerCase()!=='fecha')throw new Error('La agenda no regresó la tabla de citas (¿se rompió el enlace del proxy?)');
     cache=rows; lastOk=new Date();
     render();
+    if(location.hash==='#wa' && !window._waJumped){window._waJumped=true;requestAnimationFrame(()=>$('wa').scrollIntoView({block:'start'}));}
     $('upd').textContent='Actualizado: '+lastOk.toLocaleTimeString('es-MX',{hour:'2-digit',minute:'2-digit'})+' · se refresca solo cada 5 min';
   }catch(e){
     if(cache){
